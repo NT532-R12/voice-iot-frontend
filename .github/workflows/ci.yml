@@ -1,0 +1,60 @@
+name: CI - Voice IoT Frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "nginx.conf"
+      - "Dockerfile"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate static assets and JS syntax
+        run: |
+          test -f public/index.html
+          test -f public/styles.css
+          node --check public/app.js
+
+  build-and-push:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push AMD64 image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ vars.DOCKERHUB_USERNAME }}/voice-iot-frontend:latest
+            ${{ vars.DOCKERHUB_USERNAME }}/voice-iot-frontend:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
